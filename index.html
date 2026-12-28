@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0b1120">
+  <title>ZenPop - Góc Nhỏ Xả Stress</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    * { -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+    body { touch-action: manipulation; }
+    button { font: inherit; }
+    .bubble-cell {
+      position: relative; appearance: none; border: 0; border-radius: 9999px;
+      transition: transform .12s cubic-bezier(.34,1.56,.64,1), box-shadow .15s ease, background .15s ease;
+      cursor: pointer; aspect-ratio: 1 / 1; padding: 0;
+    }
+    .bubble-unpopped {
+      background: radial-gradient(circle at 32% 28%,rgba(255,255,255,.95),rgba(199,210,254,.75) 28%,rgba(129,140,248,.55) 70%,rgba(99,102,241,.65));
+      box-shadow: inset -4px -5px 10px rgba(67,56,202,.25), inset 3px 4px 8px rgba(255,255,255,.8), 0 6px 12px rgba(15,23,42,.18);
+    }
+    .dark .bubble-unpopped {
+      background: radial-gradient(circle at 32% 28%,rgba(224,231,255,.9),rgba(129,140,248,.6) 35%,rgba(79,70,229,.45) 75%,rgba(49,46,129,.6));
+      box-shadow: inset -4px -5px 12px rgba(0,0,0,.45), inset 3px 4px 8px rgba(255,255,255,.45), 0 6px 14px rgba(0,0,0,.35);
+    }
+    .bubble-unpopped::after {
+      content: ''; position: absolute; top: 16%; left: 20%; width: 30%; height: 22%;
+      border-radius: 50%; background: rgba(255,255,255,.75); transform: rotate(-35deg);
+      filter: blur(1px); pointer-events: none;
+    }
+    .bubble-unpopped:hover { transform: scale(1.06); }
+    .bubble-unpopped:active { transform: scale(.92); }
+    .bubble-popped {
+      background: radial-gradient(circle at 50% 50%,rgba(148,163,184,.18),rgba(100,116,139,.32));
+      box-shadow: inset 2px 3px 6px rgba(15,23,42,.2), inset -1px -1px 4px rgba(255,255,255,.3);
+      transform: scale(.9); cursor: default;
+    }
+    .dark .bubble-popped {
+      background: radial-gradient(circle at 50% 50%,rgba(30,41,59,.4),rgba(15,23,42,.75));
+      box-shadow: inset 2px 3px 8px rgba(0,0,0,.5);
+    }
+    @keyframes popRipple { 0% { transform: scale(1.18); opacity: .9; } 100% { transform: scale(.9); opacity: 1; } }
+    .animate-pop { animation: popRipple .2s cubic-bezier(.22,1,.36,1); }
+    .breath-orb { transition: transform 1s linear, box-shadow 1s ease, background 1s ease; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148,163,184,.4); border-radius: 9999px; }
+    .game-canvas { touch-action: none; display: block; width: 100%; height: 100%; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 dark:bg-[#0b1120] dark:text-slate-100 transition-colors duration-300 min-h-screen flex flex-col overflow-x-hidden">
+  <header class="sticky top-0 z-30 bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25"><i class="fa-solid fa-spa text-lg" aria-hidden="true"></i></div>
+        <div><h1 class="font-extrabold text-lg leading-none tracking-tight">Zen<span class="text-indigo-500 dark:text-indigo-400">Pop</span></h1><p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">Góc nhỏ xả stress mỗi ngày</p></div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="sound-toggle" type="button" class="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-300/70 dark:hover:bg-slate-700 transition-all active:scale-95" aria-pressed="true">
+          <i id="sound-icon" class="fa-solid fa-volume-high text-indigo-500 dark:text-indigo-400" aria-hidden="true"></i><span class="hidden sm:inline" id="sound-label">Âm thanh: Bật</span>
+        </button>
+        <button id="theme-toggle" type="button" title="Đổi giao diện Sáng/Tối" aria-label="Đổi giao diện Sáng/Tối" class="p-2.5 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-amber-400 hover:bg-slate-300/70 dark:hover:bg-slate-700 transition-all active:scale-95"><i class="fa-solid fa-moon dark:hidden" aria-hidden="true"></i><i class="fa-solid fa-sun hidden dark:inline" aria-hidden="true"></i></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-4 sm:gap-5">
+    <nav class="grid grid-cols-2 md:grid-cols-4 gap-2 p-1.5 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm" aria-label="Chọn trò chơi">
+      <button data-tab="bubble" type="button" aria-selected="true" class="tab-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold transition-all bg-indigo-500 text-white shadow-md shadow-indigo-500/25"><i class="fa-solid fa-braille" aria-hidden="true"></i><span>Bóp Xốp Hơi</span></button>
+      <button data-tab="smash" type="button" aria-selected="false" class="tab-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold transition-all text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><i class="fa-solid fa-burst" aria-hidden="true"></i><span>Đập Bóng Neon</span></button>
+      <button data-tab="particles" type="button" aria-selected="false" class="tab-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold transition-all text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>Hạt Ma Thuật</span></button>
+      <button data-tab="breath" type="button" aria-selected="false" class="tab-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold transition-all text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><i class="fa-solid fa-wind" aria-hidden="true"></i><span>Nhịp Thở 4-7-8</span></button>
+    </nav>
+
+    <section id="tab-bubble" class="game-panel flex flex-col gap-4" aria-label="Trò chơi bóp xốp hơi">
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900/90 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <div class="flex items-center gap-4">
+          <div class="flex items-center gap-2"><span class="text-xs uppercase tracking-wider font-semibold text-slate-400">Đã bóp:</span><span id="bubble-popped-count" class="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400" aria-live="polite">0</span></div>
+          <div class="h-6 w-px bg-slate-200 dark:bg-slate-700"></div><p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400"><i class="fa-solid fa-hand-pointer mr-1 text-indigo-400" aria-hidden="true"></i> Chạm, nhấn hoặc giữ và kéo để bóp liên hoàn.</p>
+        </div>
+        <button id="bubble-reset-btn" type="button" class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-semibold shadow-md shadow-indigo-500/20 flex items-center gap-2 transition-all active:scale-95"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Làm mới tấm xốp</button>
+      </div>
+      <div class="bg-slate-200/60 dark:bg-slate-900/60 rounded-3xl p-4 sm:p-6 border border-slate-300/60 dark:border-slate-800 shadow-inner">
+        <div id="bubble-grid" class="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 gap-2.5 sm:gap-3.5 max-w-4xl mx-auto" aria-label="Tấm xốp hơi"></div>
+      </div>
+    </section>
+
+    <section id="tab-smash" class="game-panel hidden flex-col gap-4" aria-label="Trò chơi đập bóng">
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900/90 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <div class="flex items-center gap-4"><div class="flex items-center gap-2"><span class="text-xs uppercase tracking-wider font-semibold text-slate-400">Đã phá:</span><span id="smash-score" class="text-2xl font-extrabold text-pink-500 dark:text-pink-400" aria-live="polite">0</span></div><div class="h-6 w-px bg-slate-200 dark:bg-slate-700"></div><p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Chạm hoặc di chuột qua các quả bóng pastel để làm vỡ chúng.</p></div>
+        <button id="smash-clear-btn" type="button" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-sm font-semibold transition-all active:scale-95"><i class="fa-solid fa-broom mr-1" aria-hidden="true"></i> Dọn màn hình</button>
+      </div>
+      <div class="relative w-full h-[60vh] min-h-[380px] max-h-[620px] rounded-3xl overflow-hidden border border-slate-300/70 dark:border-slate-800 bg-gradient-to-b from-slate-200/70 to-indigo-100/60 dark:from-[#0f172a] dark:to-[#1e1b4b] shadow-inner">
+        <canvas id="smash-canvas" class="game-canvas" aria-label="Sân chơi bóng pastel. Chạm hoặc kéo qua bóng để làm vỡ."></canvas>
+      </div>
+    </section>
+
+    <section id="tab-particles" class="game-panel hidden flex-col gap-4" aria-label="Trò chơi hạt ma thuật">
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900/90 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs uppercase tracking-wider font-semibold text-slate-400 mr-1">Chế độ:</span>
+          <button data-pmode="attract" type="button" aria-pressed="true" class="pmode-btn px-3.5 py-1.5 rounded-xl text-sm font-semibold bg-cyan-500 text-white shadow-sm transition-all"><i class="fa-solid fa-magnet mr-1" aria-hidden="true"></i> Hút (Attract)</button>
+          <button data-pmode="repel" type="button" aria-pressed="false" class="pmode-btn px-3.5 py-1.5 rounded-xl text-sm font-semibold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 transition-all"><i class="fa-solid fa-arrows-up-down-left-right mr-1" aria-hidden="true"></i> Đẩy (Repel)</button>
+          <button data-pmode="burst" type="button" aria-pressed="false" class="pmode-btn px-3.5 py-1.5 rounded-xl text-sm font-semibold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 transition-all"><i class="fa-solid fa-explosion mr-1" aria-hidden="true"></i> Nổ tung (Burst)</button>
+        </div>
+        <button id="particle-reset-btn" type="button" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-sm font-semibold transition-all active:scale-95"><i class="fa-solid fa-sparkles mr-1" aria-hidden="true"></i> Tạo mới hạt</button>
+      </div>
+      <div class="relative w-full h-[60vh] min-h-[380px] max-h-[620px] rounded-3xl overflow-hidden border border-slate-300/70 dark:border-slate-800 bg-slate-950 shadow-inner">
+        <canvas id="particle-canvas" class="game-canvas" aria-label="Sân chơi hạt màu. Giữ và di chuyển con trỏ hoặc ngón tay để tương tác."></canvas>
+        <div class="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs text-slate-300 pointer-events-none">Giữ chuột / chạm và di chuyển để tương tác với dòng hạt</div>
+      </div>
+    </section>
+
+    <section id="tab-breath" class="game-panel hidden flex-col items-center justify-center gap-6 py-8 px-4 bg-white/60 dark:bg-slate-900/60 rounded-3xl border border-slate-200/80 dark:border-slate-800 min-h-[60vh]" aria-label="Bài tập thở 4-7-8">
+      <div class="text-center max-w-md"><h2 class="text-2xl font-bold text-slate-800 dark:text-white mb-1">Thư giãn nhịp thở 4-7-8</h2><p class="text-sm text-slate-500 dark:text-slate-400">Thực hiện nhẹ nhàng; dừng lại nếu thấy chóng mặt hoặc khó chịu.</p></div>
+      <div class="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center my-4">
+        <div class="absolute inset-0 rounded-full border-2 border-dashed border-slate-300 dark:border-slate-700"></div>
+        <div id="breath-orb" class="breath-orb w-32 h-32 rounded-full bg-gradient-to-br from-teal-400 via-cyan-500 to-indigo-500 flex flex-col items-center justify-center text-white shadow-[0_0_50px_rgba(45,212,191,0.45)]" style="transform: scale(1);" aria-live="polite">
+          <span id="breath-phase" class="text-base sm:text-lg font-bold tracking-wide">Sẵn sàng</span><span id="breath-timer" class="text-3xl font-extrabold tabular-nums mt-0.5">—</span>
+        </div>
+      </div>
+      <div class="flex flex-col items-center gap-3">
+        <button id="breath-toggle-btn" type="button" class="px-8 py-3 rounded-2xl bg-gradient-to-r from-teal-500 to-indigo-500 hover:from-teal-600 hover:to-indigo-600 text-white font-bold shadow-lg shadow-teal-500/25 flex items-center gap-2 transition-all active:scale-95"><i class="fa-solid fa-play" id="breath-btn-icon" aria-hidden="true"></i><span id="breath-btn-text">Bắt đầu tập thở</span></button>
+        <div class="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400 mt-1"><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-teal-400"></span> Hít vào: 4s</span><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-indigo-400"></span> Giữ hơi: 7s</span><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span> Thở ra: 8s</span></div>
+      </div>
+    </section>
+  </main>
+  <footer class="py-4 text-center text-xs text-slate-400"><p>ZenPop • Tổng hợp game xả stress miễn phí • Âm thanh tổng hợp trực tiếp bằng Web Audio API</p><p class="mt-1">Dành tặng Nguyễn Nam Phong</p></footer>
+
+  <script>
+    let soundEnabled = true;
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!soundEnabled) return null;
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+      }
+      if (audioCtx?.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+    function playTone(freq, type, duration, peak = 0.18) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(now); osc.stop(now + duration + 0.01);
+    }
+    function playBubblePopSound() { playTone(260 + Math.random() * 140, 'sine', 0.09, 0.32); }
+    const pentatonicScale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+    function playChimeSound() { playTone(pentatonicScale[Math.floor(Math.random() * pentatonicScale.length)], 'triangle', 0.35); }
+
+    const soundToggleBtn = document.getElementById('sound-toggle');
+    const soundIcon = document.getElementById('sound-icon');
+    const soundLabel = document.getElementById('sound-label');
+    soundToggleBtn.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      soundToggleBtn.setAttribute('aria-pressed', String(soundEnabled));
+      soundIcon.className = soundEnabled ? 'fa-solid fa-volume-high text-indigo-500 dark:text-indigo-400' : 'fa-solid fa-volume-xmark text-slate-400';
+      soundLabel.textContent = soundEnabled ? 'Âm thanh: Bật' : 'Âm thanh: Tắt';
+      if (soundEnabled) playBubblePopSound();
+    });
+    document.getElementById('theme-toggle').addEventListener('click', () => document.documentElement.classList.toggle('dark'));
+
+    let activeTab = 'bubble';
+    let animationFrameId = null;
+    function startActiveAnimation() {
+      if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
+      animationFrameId = null;
+      if (activeTab !== 'smash' && activeTab !== 'particles') return;
+      const frame = timestamp => {
+        if (activeTab === 'smash') updateSmash(timestamp);
+        else if (activeTab === 'particles') updateParticles();
+        if (activeTab === 'smash' || activeTab === 'particles') animationFrameId = requestAnimationFrame(frame);
+        else animationFrameId = null;
+      };
+      animationFrameId = requestAnimationFrame(frame);
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => {
+      const target = btn.dataset.tab;
+      activeTab = target;
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const selected = b === btn;
+        b.setAttribute('aria-selected', String(selected));
+        b.className = selected
+          ? 'tab-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold transition-all bg-indigo-500 text-white shadow-md shadow-indigo-500/25'
+          : 'tab-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold transition-all text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800';
+      });
+      document.querySelectorAll('.game-panel').forEach(panel => {
+        panel.classList.add('hidden'); panel.classList.remove('flex');
+      });
+      const panel = document.getElementById(`tab-${target}`);
+      panel.classList.remove('hidden'); panel.classList.add('flex');
+      if (target === 'smash') resizeSmashCanvas();
+      if (target === 'particles') resizeParticleCanvas();
+      startActiveAnimation();
+    }));
+
+    const bubbleGrid = document.getElementById('bubble-grid');
+    const bubbleCountEl = document.getElementById('bubble-popped-count');
+    let poppedTotal = 0;
+    let isDraggingBubble = false;
+    function createBubbleSheet() {
+      bubbleGrid.innerHTML = '';
+      poppedTotal = 0;
+      bubbleCountEl.textContent = '0';
+      for (let i = 0; i < 60; i++) {
+        const bubble = document.createElement('button');
+        bubble.type = 'button';
+        bubble.className = 'bubble-cell bubble-unpopped';
+        bubble.dataset.popped = 'false';
+        bubble.setAttribute('aria-label', `Bong bóng ${i + 1}, chưa bóp`);
+        bubble.addEventListener('pointerdown', () => { isDraggingBubble = true; popBubble(bubble); });
+        bubble.addEventListener('pointerenter', () => { if (isDraggingBubble) popBubble(bubble); });
+        bubble.addEventListener('click', () => popBubble(bubble));
+        bubbleGrid.appendChild(bubble);
+      }
+    }
+
+    const pointer = { x: 0, y: 0, active: false };
+    function endPointerInteraction() {
+      isDraggingBubble = false;
+      pointer.active = false;
+    }
+    window.addEventListener('pointerup', endPointerInteraction);
+    window.addEventListener('pointercancel', endPointerInteraction);
+    window.addEventListener('blur', endPointerInteraction);
+    bubbleGrid.addEventListener('touchmove', e => {
+      const touch = e.touches[0];
+      if (!touch) return;
+      const el = document.elementFromPoint(touch.clientX, touch.clientY);
+      if (el?.classList.contains('bubble-cell')) popBubble(el);
+    }, { passive: true });
+    function popBubble(el) {
+      if (el.dataset.popped === 'true') return;
+      el.dataset.popped = 'true';
+      el.setAttribute('aria-label', el.getAttribute('aria-label').replace('chưa bóp', 'đã bóp'));
+      el.classList.remove('bubble-unpopped');
+      el.classList.add('bubble-popped', 'animate-pop');
+      poppedTotal++;
+      bubbleCountEl.textContent = String(poppedTotal);
+      playBubblePopSound();
+      if (navigator.vibrate) navigator.vibrate(15);
+    }
+    document.getElementById('bubble-reset-btn').addEventListener('click', () => { createBubbleSheet(); playChimeSound(); });
+
+    const smashCanvas = document.getElementById('smash-canvas');
+    const sCtx = smashCanvas.getContext('2d');
+    const smashScoreEl = document.getElementById('smash-score');
+    let smashScore = 0;
+    let orbs = [];
+    let smashParticles = [];
+    const orbColors = ['#f472b6', '#818cf8', '#38bdf8', '#34d399', '#fbbf24', '#c084fc'];
+    function resizeSmashCanvas() {
+      const rect = smashCanvas.parentElement.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const oldWidth = smashCanvas.width, oldHeight = smashCanvas.height;
+      smashCanvas.width = rect.width; smashCanvas.height = rect.height;
+      if (oldWidth && oldHeight) {
+        const sx = rect.width / oldWidth, sy = rect.height / oldHeight;
+        orbs.forEach(o => { o.x *= sx; o.y *= sy; });
+        smashParticles.forEach(p => { p.x *= sx; p.y *= sy; });
+      }
+    }
+    function spawnOrb() {
+      if (!smashCanvas.width) return;
+      const r = 22 + Math.random() * 22;
+      orbs.push({ x: r + Math.random() * Math.max(0, smashCanvas.width - r * 2), y: smashCanvas.height + r, r, vy: -(0.9 + Math.random() * 1.4), vx: (Math.random() - 0.5) * 0.6, color: orbColors[Math.floor(Math.random() * orbColors.length)], wobble: Math.random() * Math.PI * 2 });
+    }
+    function explodeOrb(orb) {
+      playChimeSound(); smashScore++; smashScoreEl.textContent = String(smashScore);
+      for (let i = 0; i < 20; i++) {
+        const angle = Math.random() * Math.PI * 2, speed = 1.5 + Math.random() * 5;
+        smashParticles.push({ x: orb.x, y: orb.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, r: 2.5 + Math.random() * 4.5, color: orb.color, alpha: 1, decay: 0.018 + Math.random() * 0.02 });
+      }
+    }
+    function checkSmashHit(clientX, clientY) {
+      const rect = smashCanvas.getBoundingClientRect(), mx = clientX - rect.left, my = clientY - rect.top;
+      for (let i = orbs.length - 1; i >= 0; i--) {
+        const o = orbs[i];
+        if (Math.hypot(mx - o.x, my - o.y) <= o.r + 12) { explodeOrb(o); orbs.splice(i, 1); }
+      }
+    }
+    smashCanvas.addEventListener('pointerdown', e => checkSmashHit(e.clientX, e.clientY));
+    smashCanvas.addEventListener('pointermove', e => {
+      if (e.buttons === 1 || e.pointerType === 'touch') checkSmashHit(e.clientX, e.clientY);
+    });
+    document.getElementById('smash-clear-btn').addEventListener('click', () => {
+      orbs = [];
+      smashParticles = [];
+      sCtx.clearRect(0, 0, smashCanvas.width, smashCanvas.height);
+    });
+    let lastOrbTime = 0;
+    function updateSmash(timestamp) {
+      if (!smashCanvas.width) return;
+      sCtx.clearRect(0, 0, smashCanvas.width, smashCanvas.height);
+      if (timestamp - lastOrbTime > 650 && orbs.length < 14) { spawnOrb(); lastOrbTime = timestamp; }
+      for (let i = orbs.length - 1; i >= 0; i--) {
+        const o = orbs[i]; o.wobble += 0.03; o.x += o.vx + Math.sin(o.wobble) * 0.4; o.y += o.vy;
+        if (o.y < -o.r * 2) { orbs.splice(i, 1); continue; }
+        sCtx.save(); sCtx.shadowColor = o.color; sCtx.shadowBlur = 18;
+        const grad = sCtx.createRadialGradient(o.x - o.r * 0.3, o.y - o.r * 0.3, o.r * 0.1, o.x, o.y, o.r);
+        grad.addColorStop(0, '#fff'); grad.addColorStop(0.35, o.color); grad.addColorStop(1, o.color + 'aa');
+        sCtx.fillStyle = grad; sCtx.beginPath(); sCtx.arc(o.x, o.y, o.r, 0, Math.PI * 2); sCtx.fill(); sCtx.restore();
+      }
+      for (let i = smashParticles.length - 1; i >= 0; i--) {
+        const p = smashParticles[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.08; p.alpha -= p.decay;
+        if (p.alpha <= 0) { smashParticles.splice(i, 1); continue; }
+        sCtx.save(); sCtx.globalAlpha = p.alpha; sCtx.fillStyle = p.color; sCtx.beginPath(); sCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2); sCtx.fill(); sCtx.restore();
+      }
+    }
+
+    const pCanvas = document.getElementById('particle-canvas');
+    const pCtx = pCanvas.getContext('2d');
+    let pMode = 'attract', magicParticles = [];
+    function resizeParticleCanvas() {
+      const rect = pCanvas.parentElement.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const oldWidth = pCanvas.width, oldHeight = pCanvas.height;
+      pCanvas.width = rect.width; pCanvas.height = rect.height;
+      if (magicParticles.length && oldWidth && oldHeight) {
+        const sx = rect.width / oldWidth, sy = rect.height / oldHeight;
+        magicParticles.forEach(p => { p.x *= sx; p.y *= sy; });
+      } else if (!magicParticles.length) initMagicParticles();
+      pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+    }
+    function initMagicParticles() {
+      magicParticles = [];
+      const count = window.innerWidth < 640 ? 180 : 320;
+      for (let i = 0; i < count; i++) magicParticles.push({
+        x: Math.random() * pCanvas.width, y: Math.random() * pCanvas.height,
+        vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2,
+        r: 1.8 + Math.random() * 2.5, hue: Math.random() * 360
+      });
+    }
+    document.querySelectorAll('.pmode-btn').forEach(btn => btn.addEventListener('click', () => {
+      pMode = btn.dataset.pmode;
+      document.querySelectorAll('.pmode-btn').forEach(b => {
+        const selected = b === btn;
+        b.setAttribute('aria-pressed', String(selected));
+        b.className = selected
+          ? 'pmode-btn px-3.5 py-1.5 rounded-xl text-sm font-semibold bg-cyan-500 text-white shadow-sm transition-all'
+          : 'pmode-btn px-3.5 py-1.5 rounded-xl text-sm font-semibold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 transition-all';
+      });
+    }));
+    document.getElementById('particle-reset-btn').addEventListener('click', () => { initMagicParticles(); playChimeSound(); });
+    function updatePointerPos(e) {
+      const rect = pCanvas.getBoundingClientRect(); pointer.x = e.clientX - rect.left; pointer.y = e.clientY - rect.top;
+    }
+    pCanvas.addEventListener('pointerdown', e => {
+      pointer.active = true; updatePointerPos(e);
+      if (pMode === 'burst') {
+        playBubblePopSound();
+        magicParticles.forEach(p => {
+          const dx = p.x - pointer.x, dy = p.y - pointer.y, dist = Math.max(10, Math.hypot(dx, dy));
+          const force = Math.min(18, 900 / dist); p.vx += dx / dist * force; p.vy += dy / dist * force;
+        });
+      }
+    });
+    pCanvas.addEventListener('pointermove', e => { if (pointer.active) updatePointerPos(e); });
+    function updateParticles() {
+      if (!pCanvas.width) return;
+      pCtx.fillStyle = 'rgba(2, 6, 23, 0.22)'; pCtx.fillRect(0, 0, pCanvas.width, pCanvas.height);
+      for (const p of magicParticles) {
+        p.hue = (p.hue + 0.6) % 360;
+        if (pointer.active) {
+          const dx = pointer.x - p.x, dy = pointer.y - p.y, dist = Math.max(15, Math.hypot(dx, dy));
+          if (dist < 240) {
+            if (pMode === 'attract') { p.vx += dx / dist * 0.65; p.vy += dy / dist * 0.65; }
+            else if (pMode === 'repel') { p.vx -= dx / dist * 0.9; p.vy -= dy / dist * 0.9; }
+          }
+        }
+        p.x += p.vx; p.y += p.vy; p.vx *= 0.97; p.vy *= 0.97;
+        if (p.x < 0 || p.x > pCanvas.width) p.vx *= -1;
+        if (p.y < 0 || p.y > pCanvas.height) p.vy *= -1;
+        pCtx.fillStyle = `hsl(${p.hue}, 90%, 65%)`; pCtx.beginPath(); pCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2); pCtx.fill();
+      }
+    }
+
+    const breathOrb = document.getElementById('breath-orb');
+    const breathPhaseEl = document.getElementById('breath-phase');
+    const breathTimerEl = document.getElementById('breath-timer');
+    const breathToggleBtn = document.getElementById('breath-toggle-btn');
+    const breathSteps = [
+      { name: 'Hít vào', duration: 4, scale: 1.75, glow: '0 0 80px rgba(45, 212, 191, 0.7)', freq: 392 },
+      { name: 'Giữ hơi', duration: 7, scale: 1.75, glow: '0 0 90px rgba(129, 140, 248, 0.75)', freq: 329.63 },
+      { name: 'Thở ra', duration: 8, scale: 0.95, glow: '0 0 40px rgba(192, 132, 252, 0.45)', freq: 261.63 }
+    ];
+    let breathRunning = false, breathInterval = null, stepIdx = 0, secondsLeft = 0;
+    function runBreathStep() {
+      const step = breathSteps[stepIdx]; secondsLeft = step.duration;
+      breathPhaseEl.textContent = step.name; breathTimerEl.textContent = String(secondsLeft);
+      breathOrb.style.transition = `transform ${step.duration}s ease-in-out, box-shadow ${step.duration}s ease`;
+      breathOrb.style.transform = `scale(${step.scale})`; breathOrb.style.boxShadow = step.glow;
+      playTone(step.freq, 'sine', 0.8, 0.1);
+    }
+    function stopBreathing() {
+      breathRunning = false; clearInterval(breathInterval); breathInterval = null;
+      document.getElementById('breath-btn-icon').className = 'fa-solid fa-play';
+      document.getElementById('breath-btn-text').textContent = 'Bắt đầu tập thở';
+      breathPhaseEl.textContent = 'Sẵn sàng'; breathTimerEl.textContent = '—';
+      breathOrb.style.transition = 'transform 0.6s ease, box-shadow 0.6s ease';
+      breathOrb.style.transform = 'scale(1)'; breathOrb.style.boxShadow = '';
+    }
+    breathToggleBtn.addEventListener('click', () => {
+      if (breathRunning) { stopBreathing(); return; }
+      breathRunning = true;
+      document.getElementById('breath-btn-icon').className = 'fa-solid fa-stop';
+      document.getElementById('breath-btn-text').textContent = 'Dừng lại';
+      stepIdx = 0; runBreathStep();
+      breathInterval = setInterval(() => {
+        secondsLeft--;
+        if (secondsLeft <= 0) { stepIdx = (stepIdx + 1) % breathSteps.length; runBreathStep(); }
+        else breathTimerEl.textContent = String(secondsLeft);
+      }, 1000);
+    });
+
+    window.addEventListener('resize', () => {
+      if (activeTab === 'smash') resizeSmashCanvas();
+      if (activeTab === 'particles') resizeParticleCanvas();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+        endPointerInteraction();
+      } else startActiveAnimation();
+    });
+    createBubbleSheet();
+  </script>
+</body>
+</html>
